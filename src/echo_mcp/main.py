@@ -1,6 +1,7 @@
 import mcp.server.fastmcp as fastmcp
+from mcp.server.fastmcp import Image as MCPImage
 import pyautogui
-from PIL import ImageGrab, Image
+from PIL import ImageGrab, Image as PILImage, ImageDraw
 import os
 import tempfile
 import time
@@ -12,6 +13,9 @@ import pygetwindow as gw
 import pytesseract
 import webbrowser
 import requests
+import pyperclip
+import ctypes
+from typing import Literal, Any
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
@@ -24,6 +28,115 @@ import json
 from ctypes import cast, POINTER
 from comtypes import CLSCTX_ALL
 from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
+
+# Initialize DPI awareness on Windows to ensure pixel coordinates match display
+try:
+    ctypes.windll.shcore.SetProcessDpiAwareness(2)  # Per-monitor DPI aware
+except Exception:
+    try:
+        ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
+# Configure PyAutoGUI safety
+pyautogui.FAILSAFE = True
+pyautogui.PAUSE = 0.05
+
+KEY_NAME_MAP = {
+    "return": "enter",
+    "enter": "enter",
+    "escape": "esc",
+    "esc": "esc",
+    "backspace": "backspace",
+    "bs": "backspace",
+    "delete": "delete",
+    "del": "delete",
+    "tab": "tab",
+    "space": "space",
+    "spacebar": "space",
+    "up": "up",
+    "down": "down",
+    "left": "left",
+    "right": "right",
+    "page_up": "pageup",
+    "pageup": "pageup",
+    "page_down": "pagedown",
+    "pagedown": "pagedown",
+    "home": "home",
+    "end": "end",
+    "ctrl": "ctrl",
+    "control": "ctrl",
+    "alt": "alt",
+    "shift": "shift",
+    "win": "win",
+    "super": "win",
+    "cmd": "win",
+    "command": "win",
+}
+
+def normalize_key_name(k: str) -> str:
+    cleaned = k.strip().lower()
+    return KEY_NAME_MAP.get(cleaned, cleaned)
+
+def ensure_interactive_desktop():
+    """Ensure current thread is attached to the active input desktop on Windows."""
+    try:
+        user32 = ctypes.windll.user32
+        hdesk = user32.OpenInputDesktop(0, False, 0x01FF)
+        if hdesk:
+            user32.SetThreadDesktop(hdesk)
+    except Exception:
+        pass
+
+def clamp_screen_coordinates(x: int, y: int) -> tuple[int, int]:
+    """Clamp coordinates to display resolution to avoid out-of-bounds errors."""
+    screen_w, screen_h = pyautogui.size()
+    return max(0, min(x, screen_w - 1)), max(0, min(y, screen_h - 1))
+
+def draw_cursor_on_image(img: PILImage.Image, x: int, y: int) -> PILImage.Image:
+    """Draw a visible pointer crosshair and indicator at (x, y) so AI models can perceive pointer location."""
+    draw = ImageDraw.Draw(img)
+    r = 12
+    # Outer black glow
+    draw.ellipse((x - r - 2, y - r - 2, x + r + 2, y + r + 2), outline="black", width=3)
+    # Bright red ring
+    draw.ellipse((x - r, y - r, x + r, y + r), outline="red", width=2)
+    # Red center dot with white border
+    draw.ellipse((x - 3, y - 3, x + 3, y + 3), fill="red", outline="white", width=1)
+    # Crosshair ticks
+    draw.line((x - r - 6, y, x - r + 2, y), fill="red", width=2)
+    draw.line((x + r - 2, y, x + r + 6, y), fill="red", width=2)
+    draw.line((x, y - r - 6, x, y - r + 2), fill="red", width=2)
+    draw.line((x, y + r - 2, x, y + r + 6), fill="red", width=2)
+    return img
+
+def capture_screen(include_cursor: bool = True, max_width: int = 1920, quality: int = 80) -> MCPImage:
+    """Capture screen, optionally overlay cursor, optimize resolution, and return FastMCP Image."""
+    ensure_interactive_desktop()
+    screenshot = ImageGrab.grab()
+    if include_cursor:
+        try:
+            pos = pyautogui.position()
+            screenshot = draw_cursor_on_image(screenshot, pos.x, pos.y)
+        except Exception:
+            pass
+    if max_width and screenshot.width > max_width:
+        ratio = max_width / float(screenshot.width)
+        new_height = int(float(screenshot.height) * float(ratio))
+        screenshot = screenshot.resize((max_width, new_height), PILImage.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    screenshot.save(buf, format="JPEG", quality=quality)
+    return MCPImage(data=buf.getvalue(), format="jpeg")
+
+def safe_type_text(text: str) -> None:
+    """Type text reliably using clipboard paste to support full Unicode, symbols, and emojis."""
+    try:
+        pyperclip.copy(text)
+        time.sleep(0.05)
+        pyautogui.hotkey("ctrl", "v")
+        time.sleep(0.05)
+    except Exception:
+        pyautogui.typewrite(text, interval=0.01)
 
 mcp_server = fastmcp.FastMCP("PyAutoControl")
 
@@ -233,15 +346,207 @@ def type_text(text: str, interval: float = 0.1) -> str:
     return "Typed"
 
 @mcp_server.tool()
-def take_screenshot() -> str:
-    """Screen -> base64 PNG."""
+def take_screenshot(
+    include_cursor: bool = True,
+    max_width: int = 1920,
+    quality: int = 80,
+    return_base64: bool = False,
+) -> Any:
+    """Capture screen and return as an image directly to the model's vision pipeline.
+
+    Args:
+        include_cursor: Whether to overlay a visible cursor marker at current mouse position.
+        max_width: Maximum image width in pixels (maintains aspect ratio, optimizes token usage).
+        quality: JPEG compression quality (1-100).
+        return_base64: If True, returns a base64 data URL string instead of native MCP Image.
+    """
     try:
-        screenshot = ImageGrab.grab()
-        buf = io.BytesIO()
-        screenshot.save(buf, format="PNG")
-        return f"data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}"
+        if return_base64:
+            ensure_interactive_desktop()
+            screenshot = ImageGrab.grab()
+            if include_cursor:
+                try:
+                    pos = pyautogui.position()
+                    screenshot = draw_cursor_on_image(screenshot, pos.x, pos.y)
+                except Exception:
+                    pass
+            buf = io.BytesIO()
+            screenshot.save(buf, format="PNG")
+            return f"data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}"
+        return capture_screen(include_cursor=include_cursor, max_width=max_width, quality=quality)
     except Exception as e:
         return f"Err: {e}"
+
+@mcp_server.tool()
+def computer(
+    action: Literal[
+        "screenshot",
+        "mouse_move",
+        "left_click",
+        "right_click",
+        "middle_click",
+        "double_click",
+        "triple_click",
+        "left_click_drag",
+        "mouse_down",
+        "mouse_up",
+        "type",
+        "key",
+        "hotkey",
+        "scroll",
+        "cursor_position",
+    ],
+    coordinate: list[int] | None = None,
+    text: str | None = None,
+    key: str | None = None,
+    keys: list[str] | None = None,
+    button: Literal["left", "right", "middle"] = "left",
+    amount: int | None = None,
+    return_screenshot: bool = True,
+) -> Any:
+    """Unified computer control tool for autonomous agents (Anthropic/OpenAI Operator standard).
+
+    Controls mouse, keyboard, and captures screens with visual cursor overlay.
+
+    Actions:
+    - screenshot: Returns the current screen image with cursor position indicator.
+    - mouse_move: Moves the mouse to coordinate [x, y].
+    - left_click: Clicks left mouse button (moves to [x, y] first if coordinate is provided).
+    - right_click: Clicks right mouse button (moves to [x, y] first if coordinate is provided).
+    - middle_click: Clicks middle mouse button.
+    - double_click: Double-clicks left mouse button (at [x, y] if provided).
+    - triple_click: Triple-clicks left mouse button (useful for selecting text line/paragraph).
+    - left_click_drag: Drags mouse from current position to coordinate [x, y].
+    - mouse_down: Holds mouse button ('left', 'right', 'middle').
+    - mouse_up: Releases mouse button ('left', 'right', 'middle').
+    - type: Types text using clipboard paste for fast, reliable Unicode input.
+    - key: Presses a single key (e.g. 'enter', 'tab', 'esc', 'backspace', 'up', 'down').
+    - hotkey: Presses key combination (e.g. keys=['ctrl', 'c'] or text='ctrl+v').
+    - scroll: Scrolls vertically by 'amount' clicks (positive=up, negative=down, default=-3).
+    - cursor_position: Returns current mouse coordinates [x, y].
+
+    Args:
+        action: The computer action to execute.
+        coordinate: [x, y] screen coordinates.
+        text: Text string to type (for action='type' or hotkey combination string).
+        key: Key name to press (for action='key').
+        keys: List of key names for hotkey combinations (for action='hotkey').
+        button: Mouse button for mouse_down/mouse_up ('left', 'right', 'middle').
+        amount: Number of scroll clicks (for action='scroll', default -3 for scroll down).
+        return_screenshot: If True, returns a fresh screenshot showing the updated state after the action.
+    """
+    ensure_interactive_desktop()
+    result_msg = ""
+
+    if action == "screenshot":
+        return capture_screen(include_cursor=True)
+
+    elif action == "mouse_move":
+        if not coordinate or len(coordinate) < 2:
+            return "Err: coordinate [x, y] is required for mouse_move."
+        x, y = clamp_screen_coordinates(coordinate[0], coordinate[1])
+        pyautogui.moveTo(x, y, duration=0.15)
+        result_msg = f"Moved mouse to ({x}, {y})"
+
+    elif action in ("left_click", "right_click", "middle_click"):
+        btn = action.split("_")[0]
+        if coordinate and len(coordinate) >= 2:
+            x, y = clamp_screen_coordinates(coordinate[0], coordinate[1])
+            pyautogui.click(x, y, button=btn)
+            result_msg = f"Clicked {btn} at ({x}, {y})"
+        else:
+            pyautogui.click(button=btn)
+            pos = pyautogui.position()
+            result_msg = f"Clicked {btn} at current position ({pos.x}, {pos.y})"
+
+    elif action == "double_click":
+        if coordinate and len(coordinate) >= 2:
+            x, y = clamp_screen_coordinates(coordinate[0], coordinate[1])
+            pyautogui.doubleClick(x, y)
+            result_msg = f"Double-clicked at ({x}, {y})"
+        else:
+            pyautogui.doubleClick()
+            pos = pyautogui.position()
+            result_msg = f"Double-clicked at current position ({pos.x}, {pos.y})"
+
+    elif action == "triple_click":
+        if coordinate and len(coordinate) >= 2:
+            x, y = clamp_screen_coordinates(coordinate[0], coordinate[1])
+            pyautogui.tripleClick(x, y)
+            result_msg = f"Triple-clicked at ({x}, {y})"
+        else:
+            pyautogui.tripleClick()
+            pos = pyautogui.position()
+            result_msg = f"Triple-clicked at current position ({pos.x}, {pos.y})"
+
+    elif action == "left_click_drag":
+        if not coordinate or len(coordinate) < 2:
+            return "Err: coordinate [x, y] is required for left_click_drag."
+        x, y = clamp_screen_coordinates(coordinate[0], coordinate[1])
+        pyautogui.dragTo(x, y, duration=0.3, button="left")
+        result_msg = f"Dragged mouse to ({x}, {y})"
+
+    elif action == "mouse_down":
+        btn = button if button in ("left", "right", "middle") else "left"
+        if coordinate and len(coordinate) >= 2:
+            x, y = clamp_screen_coordinates(coordinate[0], coordinate[1])
+            pyautogui.moveTo(x, y, duration=0.1)
+        pyautogui.mouseDown(button=btn)
+        result_msg = f"Mouse button down: {btn}"
+
+    elif action == "mouse_up":
+        btn = button if button in ("left", "right", "middle") else "left"
+        if coordinate and len(coordinate) >= 2:
+            x, y = clamp_screen_coordinates(coordinate[0], coordinate[1])
+            pyautogui.moveTo(x, y, duration=0.1)
+        pyautogui.mouseUp(button=btn)
+        result_msg = f"Mouse button up: {btn}"
+
+    elif action == "type":
+        if text is None:
+            return "Err: 'text' parameter is required for action='type'."
+        safe_type_text(text)
+        result_msg = f"Typed text ({len(text)} chars)"
+
+    elif action == "key":
+        target_key = key or text
+        if not target_key:
+            return "Err: 'key' or 'text' parameter is required for action='key'."
+        norm_key = normalize_key_name(target_key)
+        pyautogui.press(norm_key)
+        result_msg = f"Pressed key: {norm_key}"
+
+    elif action == "hotkey":
+        combo_keys = keys
+        if not combo_keys and text:
+            combo_keys = [k.strip() for k in text.replace("+", " ").split()]
+        if not combo_keys:
+            return "Err: 'keys' or 'text' parameter is required for action='hotkey'."
+        norm_keys = [normalize_key_name(k) for k in combo_keys]
+        pyautogui.hotkey(*norm_keys)
+        result_msg = f"Pressed hotkey: {'+'.join(norm_keys)}"
+
+    elif action == "scroll":
+        clicks = amount if amount is not None else -3
+        if coordinate and len(coordinate) >= 2:
+            x, y = clamp_screen_coordinates(coordinate[0], coordinate[1])
+            pyautogui.moveTo(x, y, duration=0.1)
+        pyautogui.scroll(clicks * 100)
+        result_msg = f"Scrolled {clicks} clicks"
+
+    elif action == "cursor_position":
+        pos = pyautogui.position()
+        return f"Cursor position: [{pos.x}, {pos.y}]"
+
+    else:
+        return f"Err: Unknown action '{action}'"
+
+    if return_screenshot:
+        time.sleep(0.15)  # Brief settle time for UI repaint
+        post_img = capture_screen(include_cursor=True)
+        return [result_msg, post_img]
+
+    return result_msg
 
 @mcp_server.tool()
 def list_directory(path: str = ".") -> str:

@@ -31,25 +31,32 @@ You can install the package directly from PyPI (https://pypi.org/project/echo-mc
 pip install echo-mcp
 ```
 
-### 3.Configuration
-You can Configure your AI apps/IDE to make use of the mcp server by running the following command
+### 3. Configuration
+You can automatically configure your AI apps and IDEs (Google Antigravity, Claude Desktop, Cursor, Windsurf, VS Code / Cline) to use the MCP server by running:
 ```powershell
 python -m echo_mcp.config
 ```
+To configure all supported apps automatically without interactive prompts:
+```powershell
+python -m echo_mcp.config --all
+```
 
-This will launch a CLI based setup wizard which help you to configure your AI apps/IDE to use the mcp server.
-You will need to restart the app/IDE for the changes to take effect.
+This setup wizard configures your client settings files (e.g. `~/.gemini/config/mcp_config.json` for Antigravity). Restart your app/IDE after configuration for the new tools to take effect.
 
 ## Available Tools
 
 The server provides a comprehensive suite of tools spanning multiple categories:
+
+### AI Computer Control (Anthropic / OpenAI Operator Standard)
+- `computer`: Unified action tool supporting `screenshot`, `mouse_move`, `left_click`, `right_click`, `middle_click`, `double_click`, `triple_click`, `left_click_drag`, `mouse_down`, `mouse_up`, `type` (Unicode clipboard paste), `key`, `hotkey`, `scroll`, and `cursor_position`. Includes an automatic action-observation feedback loop returning updated screenshots.
+- **Multimodal Screen Perception**: High-visibility pointer crosshair rendered on captured screenshots, Windows DPI auto-scaling, and native MCP `Image` output format.
 
 ### Mouse & Keyboard
 - `mouse_click`, `mouse_double_click`, `move_mouse`, `mouse_drag`, `mouse_scroll`, `get_mouse_position`
 - `type_text`, `press_key`, `hotkey`
 
 ### Screen & Vision
-- `take_screenshot`, `get_screen_size`, `get_text_at_coords`, `find_text_on_screen`, `click_element`
+- `take_screenshot` (native FastMCP Image output with cursor overlay), `get_screen_size`, `get_text_at_coords`, `find_text_on_screen`, `click_element`
 
 ### Window & Process Management
 - `list_all_windows`, `focus_window`, `maximize_window`, `minimize_window`, `get_window_geometry`, `close_all_windows_by_title`, `get_active_window_info`
