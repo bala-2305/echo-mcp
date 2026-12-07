@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "echo-mcp"
-version = "0.1.8"
+version = "0.2.0"
 description = "A powerful MCP server for local system automation and browser control"
 readme = "README.md"
 authors = [
@@ -12,17 +12,16 @@ authors = [
 ]
 classifiers = [
     "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
     "License :: OSI Approved :: MIT License",
-    "Operating System :: OS Independent",
+    "Operating System :: Microsoft :: Windows",
 ]
 requires-python = ">=3.11"
 dependencies = [
-    "mcp[cli]",
-    "uv",
+    "mcp>=1.0.0",
     "pyautogui",
     "opencv-python",
     "pillow",
-    "pygetwindow",
     "pytesseract",
     "requests",
     "selenium",
@@ -31,9 +30,16 @@ dependencies = [
     "pyperclip",
     "pandas",
     "openpyxl",
-    "beautifulsoup4",
-    "pycaw",
-    "pyvolume",
+    "pygetwindow; sys_platform == 'win32'",
+    "pycaw; sys_platform == 'win32'",
+    "pyvolume; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "build>=1.0",
+    "twine>=5.0",
 ]
 
 [project.scripts]
