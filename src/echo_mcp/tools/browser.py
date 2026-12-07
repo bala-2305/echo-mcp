@@ -7,7 +7,7 @@ import os
 
 import pandas as pd
 from selenium import webdriver
-from selenium.common.exceptions import TimeoutException, WebDriverException
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
@@ -53,7 +53,7 @@ def get_browser(headless: bool = False):
         try:
             _ = _browser.current_url
             return _browser
-        except WebDriverException:
+        except Exception:
             close_browser()
 
     options = webdriver.ChromeOptions()

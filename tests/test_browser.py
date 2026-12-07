@@ -84,6 +84,38 @@ def test_dead_session_recovers_on_next_get_browser(monkeypatch):
     browser_mod._browser = None
 
 
+def test_dead_chromedriver_connection_error_recovers(monkeypatch):
+    from echo_mcp.tools import browser as browser_mod
+
+    class CrashedDriver:
+        @property
+        def current_url(self):
+            raise ConnectionError("chromedriver died")
+
+        def quit(self):
+            raise ConnectionError("cannot connect")
+
+    class FreshDriver:
+        current_url = "https://example.com"
+
+    browser_mod._browser = CrashedDriver()
+    monkeypatch.setattr(
+        browser_mod.webdriver,
+        "Chrome",
+        lambda service=None, options=None: FreshDriver(),
+    )
+    monkeypatch.setattr(browser_mod, "Service", lambda path: path)
+    monkeypatch.setattr(
+        browser_mod,
+        "ChromeDriverManager",
+        lambda: type("M", (), {"install": lambda self: "chromedriver"})(),
+    )
+
+    drv = browser_mod.get_browser()
+    assert isinstance(drv, FreshDriver)
+    browser_mod._browser = None
+
+
 def test_browser_scroll_rejects_invalid_direction():
     from echo_mcp.tools import browser as browser_mod
 

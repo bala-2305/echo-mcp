@@ -77,6 +77,39 @@ def test_set_volume_reports_accurate_package_name_when_missing(monkeypatch):
     assert "volume-control" not in out
 
 
+def test_set_volume_uses_pycaw_endpoint_volume(monkeypatch):
+    import sys as _sys
+    import types
+    from echo_mcp.tools import system
+
+    calls = []
+
+    class FakeEndpoint:
+        def SetMasterVolumeLevelScalar(self, scalar, ctx):
+            calls.append((scalar, ctx))
+
+    class FakeAudioDevice:
+        EndpointVolume = FakeEndpoint()
+
+    fake_pycaw_mod = types.ModuleType("pycaw.pycaw")
+    fake_pycaw_mod.AudioUtilities = type("AU", (), {"GetSpeakers": staticmethod(lambda: FakeAudioDevice())})
+    fake_pycaw_mod.IAudioEndpointVolume = type("IEPV", (), {"_iid_": None})
+    fake_pycaw_pkg = types.ModuleType("pycaw")
+    fake_pycaw_pkg.pycaw = fake_pycaw_mod
+    fake_comtypes = types.ModuleType("comtypes")
+    fake_comtypes.CLSCTX_ALL = 0
+    fake_comtypes.CoInitialize = lambda: None
+    fake_comtypes.CoUninitialize = lambda: None
+
+    monkeypatch.setattr(system.sys, "platform", "win32")
+    monkeypatch.setitem(_sys.modules, "pycaw", fake_pycaw_pkg)
+    monkeypatch.setitem(_sys.modules, "pycaw.pycaw", fake_pycaw_mod)
+    monkeypatch.setitem(_sys.modules, "comtypes", fake_comtypes)
+
+    assert system.set_volume(50) == "OK"
+    assert calls == [(0.5, None)]
+
+
 def test_system_module_imports_cleanly_on_non_windows(monkeypatch):
     from echo_mcp.tools import system
 

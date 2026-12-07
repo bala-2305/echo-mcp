@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from urllib.parse import urljoin
 
 import requests
 
@@ -70,17 +71,26 @@ def create_directory(path: str) -> str:
 
 @mcp_server.tool()
 def download_file(url: str, path: str) -> str:
-    """Download HTTP/HTTPS URL to path with SSRF and HTTP status validation."""
+    """Download HTTP/HTTPS URL to path with SSRF, redirect, and HTTP status validation."""
     try:
-        validate_download_url(url)
         dest = resolve_workspace_path(path)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        with requests.get(url, stream=True, timeout=30) as r:
-            r.raise_for_status()
-            with open(dest, "wb") as f:
-                for chunk in r.iter_content(chunk_size=8192):
-                    if chunk:
-                        f.write(chunk)
-        return "OK"
+        current_url = url
+        max_redirects = 5
+
+        for _ in range(max_redirects + 1):
+            validate_download_url(current_url)
+            with requests.get(current_url, stream=True, timeout=30, allow_redirects=False) as r:
+                if r.status_code in {301, 302, 303, 307, 308} and r.headers.get("Location"):
+                    current_url = urljoin(current_url, r.headers["Location"])
+                    continue
+                r.raise_for_status()
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with open(dest, "wb") as f:
+                    for chunk in r.iter_content(chunk_size=8192):
+                        if chunk:
+                            f.write(chunk)
+                return "OK"
+
+        return f"Err: Too many redirects (>{max_redirects}) for '{url}'"
     except Exception as e:
         return f"Err: {e}"

@@ -38,17 +38,26 @@ def set_volume(level: int) -> str:
         if sys.platform == "win32":
             try:
                 from ctypes import POINTER, cast
+                import comtypes
                 from comtypes import CLSCTX_ALL
                 from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
 
-                devices = AudioUtilities.GetSpeakers()
-                interface = devices.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
-                volume = cast(interface, POINTER(IAudioEndpointVolume))
-                volume.SetMasterVolumeLevelScalar(level / 100.0, None)
-                return "OK"
+                comtypes.CoInitialize()
+                try:
+                    devices = AudioUtilities.GetSpeakers()
+                    if hasattr(devices, "EndpointVolume"):
+                        volume = devices.EndpointVolume
+                    else:
+                        interface = devices.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
+                        volume = cast(interface, POINTER(IAudioEndpointVolume))
+                    volume.SetMasterVolumeLevelScalar(level / 100.0, None)
+                    return "OK"
+                finally:
+                    try:
+                        comtypes.CoUninitialize()
+                    except Exception:
+                        pass
             except ImportError:
-                pass
-            except Exception:
                 pass
 
         import pyvolume
