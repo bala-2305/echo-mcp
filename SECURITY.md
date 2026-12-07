@@ -2,20 +2,18 @@
 
 ## Supported Versions
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+| Version | Supported |
+| ------- | --------- |
+| 0.2.x   | Yes       |
+| < 0.2.0 | No        |
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+## Built-in Safety Controls
+
+Because Echo MCP exposes GUI automation, process control, and filesystem tools to an LLM client, high-risk operations are guarded by environment variables:
+
+- **`ECHO_MCP_ALLOW_UNSAFE`** (default: unset / `0`): Required (`ECHO_MCP_ALLOW_UNSAFE=1`) to enable `system_power`, `kill_process`, `delete_file`, `launch_application`, `get_environment_variable`, and private/loopback IP downloads in `download_file`.
+- **`ECHO_MCP_WORKSPACE`** (optional): When set to a directory path, restricts `list_directory`, `read_file_content`, `write_to_file`, `delete_file`, `create_directory`, `download_file`, and `web_scrape_to_file` to paths inside that directory.
 
 ## Reporting a Vulnerability
 
-Use this section to tell people how to report a vulnerability.
-
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+Please report security vulnerabilities privately via email to **hmahibala@gmail.com** with steps to reproduce and affected version details. Avoid opening public GitHub issues for unpatched security vulnerabilities.
