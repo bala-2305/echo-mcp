@@ -7,7 +7,7 @@ def test_package_version_and_server_name():
     import echo_mcp
     from echo_mcp.server import mcp_server
 
-    assert echo_mcp.__version__ == "0.2.0"
+    assert echo_mcp.__version__ == "0.2.1"
     assert mcp_server.name == "EchoMCP"
 
 
@@ -19,7 +19,7 @@ def test_pyproject_metadata_and_cleanup():
 
     data = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     deps = data["project"]["dependencies"]
-    assert data["project"]["version"] == "0.2.0"
+    assert data["project"]["version"] == "0.2.1"
     assert any(d == "mcp" or d.startswith("mcp>") for d in deps)
     assert "mcp[cli]" not in deps
     assert "uv" not in deps
