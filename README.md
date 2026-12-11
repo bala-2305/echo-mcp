@@ -38,21 +38,21 @@ python -m venv .venv
 ```
 
 ### 3. Configure Your IDE / Client
-Run the setup wizard to configure supported apps (Antigravity, Claude Desktop, Cursor, Windsurf, VS Code):
+Run the setup wizard to configure supported apps (Antigravity, Claude Desktop, Cursor, Windsurf, VS Code). Using `python -m echo_mcp.config` works even if Python's `Scripts` directory is not on `PATH` (if it is on `PATH`, `echo-mcp-setup` works as well):
 ```powershell
-echo-mcp-setup
+python -m echo_mcp.config
 ```
 
 Useful flags:
 ```powershell
 # Configure Antigravity using the current local Python environment (-m echo_mcp)
-echo-mcp-setup --local --apps Antigravity
+python -m echo_mcp.config --local --apps Antigravity
 
-# Configure all detected apps non-interactively
-echo-mcp-setup --all
+# Configure all supported apps non-interactively
+python -m echo_mcp.config --all
 ```
 
-Existing config files are backed up to `<config>.bak` before updating, and JSONC comments/trailing commas are preserved safely. Restart your app/IDE after configuration for the tools to take effect.
+Existing config files are backed up to `<config>.bak` before updating, and JSONC comments/trailing commas are parsed safely without data loss. Restart your app/IDE after configuration for the tools to take effect.
 
 ## Safety Controls
 
